@@ -17,7 +17,7 @@ class CategorizationService:
     def __init__(self, db: Session):
         self.llm = LLMClient()
         self.repo = CategorizationRepository(db)
-        self.model_name = "gpt-4o-mini"
+        self.model_name = "gemini-4-hydrogen"
 
     def extract(self, text: str, user_id: uuid.UUID):
 

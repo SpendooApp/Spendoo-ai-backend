@@ -23,7 +23,6 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           AZURE_ENDPOINT: ${{ secrets.AZURE_ENDPOINT }}
           AZURE_KEY: ${{ secrets.AZURE_KEY }}
-          GITHUB_TOKENS: ${{ secrets.GIT_HUB_TOKENS }}
           HMAC_SECRET_KEY: ${{ secrets.HMAC_SECRET_KEY }}
           SPENDOO_DEPLOY: "true"
         run: |
@@ -36,7 +35,7 @@ jobs:
               exit(1)
           keys = [
               "GROQ_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "DATABASE_URL",
-              "AZURE_ENDPOINT", "AZURE_KEY", "GITHUB_TOKENS", "HMAC_SECRET_KEY", "SPENDOO_DEPLOY"
+              "AZURE_ENDPOINT", "AZURE_KEY", "HMAC_SECRET_KEY", "SPENDOO_DEPLOY"
           ]
           payload = {k: os.environ[k] for k in keys if os.environ.get(k)}
           req = urllib.request.Request(
