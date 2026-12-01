@@ -3,8 +3,6 @@
 from openai import OpenAI, OpenAIError
 from spendoo.core.config import settings
 
-_github_token_idx = 0
-
 class LLMClient:
     def __init__(self):
         self.groq_client = OpenAI(
@@ -13,27 +11,11 @@ class LLMClient:
         )
         self.fallback_model = "openai/gpt-oss-120b"
         
-    def _get_github_client(self):
-        tokens = settings.GITHUB_TOKENS
-        if not tokens:
-            raise ValueError("No GITHUB_TOKENS configured in environment.")
-        
-        token = tokens[_github_token_idx % len(tokens)]
-        
-        return OpenAI(
-            base_url="https://models.github.ai/inference",
-            api_key=token
-        )
-        
     def _get_gemini_client(self):
         return OpenAI(
             api_key=settings.GEMINI_API_KEY,
             base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
         )
-        
-    def _advance_github_token(self):
-        global _github_token_idx
-        _github_token_idx += 1
         
     def _call_gemini_synthesis(self, messages: list) -> str:
         """
@@ -65,7 +47,7 @@ class LLMClient:
 
         client = self._get_gemini_client()
         response = client.chat.completions.create(
-            model="gemini-2.5-flash",
+            model="gemini-4-hydrogen",
             messages=[
                 {"role": "system", "content": "\n".join(system_parts)},
                 {"role": "user",   "content": prompt}
@@ -75,22 +57,16 @@ class LLMClient:
         return response.choices[0].message.content
 
     def _execute_with_fallback(self, kwargs: dict, original_model: str, fallback_target: str):
-        
-        tokens = settings.GITHUB_TOKENS
-
-        max_attempts = len(tokens) if tokens else 1
         kwargs["model"] = original_model
 
-        for attempt in range(max_attempts):
-            try:
-                client   = self._get_github_client()
-                response = client.chat.completions.create(**kwargs)
-                return response.choices[0].message
-            except OpenAIError as e:
-                if attempt < max_attempts - 1:
-                    self._advance_github_token()
-                else:
-                    break
+        try:
+            client = self._get_gemini_client()
+            response = client.chat.completions.create(**kwargs)
+            if not hasattr(response, "choices"):
+                raise ValueError(f"Unexpected Gemini response: {response!r}")
+            return response.choices[0].message
+        except (OpenAIError, ValueError):
+            pass
 
         # ── Groq fallback ─────────────────────────────────────────────────────────
         kwargs["model"] = fallback_target
@@ -136,7 +112,7 @@ class LLMClient:
             )
         return message.content
 
-    def chat_with_tools(self, messages: list, tools: list = None, model: str = "openai/gpt-4o-mini", json_mode: bool = False):
+    def chat_with_tools(self, messages: list, tools: list = None, model: str = "gemini-4-hydrogen", json_mode: bool = False):
         kwargs = {
             "messages": messages,
         }
@@ -150,8 +126,7 @@ class LLMClient:
         
     def synthesize(self, messages: list) -> str:
         """
-        Final synthesis call — same cascade pattern as chat_with_tools.
-        Gemini (Google) → gpt-4o-mini (GitHub) → gpt-oss-120b (Groq fallback)
+        Final synthesis call — Gemini (Google) → gpt-oss-120b (Groq fallback).
         """
         # Step 1: Try Gemini with cleaned messages
         try:
@@ -159,7 +134,7 @@ class LLMClient:
         except Exception:
             pass
 
-        # Step 2: Try gpt-4o-mini on GitHub
+        # Step 2: Fallback to Groq
         try:
             kwargs = {
                 "messages": self._serialize_messages(messages),
@@ -167,7 +142,7 @@ class LLMClient:
             }
             msg = self._execute_with_fallback(
                 kwargs,
-                original_model="openai/gpt-4o-mini",
+                original_model="gemini-4-hydrogen",
                 fallback_target="openai/gpt-oss-120b"
             )
             return msg.content

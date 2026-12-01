@@ -176,3 +176,4 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 /.idea
+*.DS_Store
